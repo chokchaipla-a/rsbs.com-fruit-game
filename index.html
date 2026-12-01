@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>ฟันผลไม้ด้วยมือ 🍉</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#111;font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif;color:#fff;touch-action:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,20,.82);z-index:10;padding:16px}
+  .overlay.hidden{display:none}
+  .card{max-height:84vh;margin-bottom:44px;overflow-y:auto;background:#1c2033;border:1px solid #343a5c;border-radius:20px;padding:28px 24px;max-width:520px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  h1{font-size:28px;margin-bottom:6px}
+  p{color:#b8bdd9;font-size:17px;line-height:1.5;margin-bottom:14px}
+  input[type=text]{width:100%;padding:12px 14px;border-radius:12px;border:2px solid #343a5c;background:#12152a;color:#fff;font-size:18px;text-align:center;margin-bottom:14px;outline:none}
+  input[type=text]:focus{border-color:#ff7a45}
+  button{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(135deg,#ff7a45,#ff3d71);color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.5}
+  .legend{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:17px;color:#cfd3ee;margin-bottom:16px}
+  .legend span{background:#12152a;padding:6px 10px;border-radius:10px}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:10px 22px;z-index:5;pointer-events:none;font-weight:700;text-shadow:0 2px 6px #000}
+  #hud .big{font-size:clamp(64px,11vw,110px);line-height:1;font-weight:800}
+  #hud small{display:block;font-size:clamp(16px,2.6vw,24px);font-weight:600;opacity:.95}
+  #copy{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:14pt;font-weight:600;color:#fff;opacity:.75;z-index:20;pointer-events:none;text-shadow:0 1px 4px #000}
+  #status{position:fixed;bottom:56px;left:0;right:0;text-align:center;font-size:36pt;font-weight:800;line-height:1.15;padding:0 16px;opacity:.95;text-shadow:0 3px 10px #000,0 0 4px #000;z-index:5;pointer-events:none}
+  .final{font-size:56px;font-weight:800;color:#ffd24a;margin:4px 0}
+  .stats{display:flex;justify-content:space-around;margin:10px 0 14px;font-size:14px;color:#cfd3ee}
+  .stats b{display:block;font-size:22px;color:#fff}
+  table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:22px;font-weight:600}
+  td,th{padding:7px 8px;border-bottom:1px solid #2c3150;text-align:left}
+  td:last-child,th:last-child{text-align:right}
+  .note{font-size:12px;color:#8a90b5;margin-bottom:10px}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted style="display:none"></video>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div><span class="big" id="score">0</span><small>คะแนน · <span id="pname"></span></small></div>
+  <div style="text-align:right"><span class="big" id="time">0:30</span><small>เวลาที่เหลือ</small></div>
+</div>
+<div id="status"></div>
+<div id="copy">Copyright: COMPUTER RSBS</div>
+
+<div id="start" class="overlay">
+  <div class="card">
+    <h1>🍉 ฟันผลไม้ด้วยมือ</h1>
+    <p>ใช้นิ้วชี้หรือฝ่ามือหน้ากล้องปาดฟันผลไม้ — เวลา 30 วินาที</p>
+    <div class="legend">
+      <span>🍎🍊🍋 +10</span>
+      <span>💣 −20</span>
+      <span>🥥 มะพร้าว +50 (ฟัน 10 ครั้ง)</span>
+    </div>
+    <input type="text" id="name" maxlength="20" placeholder="ใส่ชื่อผู้เล่น" autocomplete="off">
+    <button id="btnStart">เริ่มเล่น (เปิดกล้อง)</button>
+    <p style="margin:12px 0 0;font-size:12px">ถ้ากล้องใช้ไม่ได้ จะเปลี่ยนเป็นเล่นด้วยเมาส์/นิ้วบนจอแทนอัตโนมัติ</p>
+    <h2 style="font-size:26px;margin:16px 0 6px">🏆 7 อันดับสูงสุด</h2>
+    <table id="board"><tr><td>กำลังโหลด...</td></tr></table>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="card">
+    <h1>⏱ หมดเวลา!</h1>
+    <p id="endName"></p>
+    <div class="final" id="finalScore">0</div>
+    <div class="stats">
+      <div><b id="sFruit">0</b>ผลไม้</div>
+      <div><b id="sHard">0</b>มะพร้าว</div>
+      <div><b id="sBomb">0</b>ระเบิด</div>
+    </div>
+    <div class="note" id="saveNote">กำลังบันทึกคะแนน...</div>
+    <button id="btnAgain">กลับหน้าแรก</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+// ====== ตั้งค่า ======
+// วาง URL ของ Web App จาก Google Apps Script (ลงท้าย /exec) — ข้อมูลทั้งหมดเก็บใน Google Sheet
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxMdZI4D6Dfls5MQp9K_x7L0mbeRXrg03Kmx8rauCGQMK0Lz7iZFSKEiyXq08RfTpK-9A/exec";
+const GAME_SECONDS = 30;
+const PTS_FRUIT = 10, PTS_BOMB = -20, PTS_HARD = 50, HARD_HP = 10;
+
+// ====== องค์ประกอบ ======
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+const video = $('video');
+let W, H, DPR;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize); resize();
+
+// ====== สถานะเกม ======
+const FRUITS = ['🍎','🍊','🍋','🍉','🍇','🍓','🍍','🥝','🍑','🍐'];
+const JUICE  = {'🍎':'#e63946','🍊':'#ff9f1c','🍋':'#f4e04d','🍉':'#ff4d6d','🍇':'#8e44ad','🍓':'#e63950','🍍':'#f7c948','🥝':'#9be15d','🍑':'#ffab76','🍐':'#c5e384'};
+let state = 'idle'; // idle | playing | over
+let objs = [], halves = [], parts = [], pops = [];
+let score = 0, nFruit = 0, nHard = 0, nBomb = 0;
+let timeLeft = GAME_SECONDS, lastT = 0, spawnT = 0, sinceHard = 0, flash = 0, shake = 0;
+let playerName = '';
+
+// ====== ตัวชี้ (นิ้ว/เมาส์) ======
+const tips = new Map(); // id -> {x,y,px,py,trail:[],seen}
+function setTip(id, x, y, rad=0){
+  let t = tips.get(id);
+  if(!t){ t = {x,y,px:x,py:y,rad,trail:[],seen:performance.now()}; tips.set(id,t); }
+  t.rad += (rad - t.rad)*0.4;
+  t.px = t.x; t.py = t.y;
+  t.x += (x - t.x)*0.65; t.y += (y - t.y)*0.65;
+  t.seen = performance.now();
+  t.trail.push({x:t.x,y:t.y,t:t.seen});
+}
+let mouseMode = false;
+function pointerHandler(e){
+  if(!mouseMode) return;
+  const p = e.touches ? e.touches[0] : e;
+  if(e.type==='mouseup'||e.type==='touchend'){ tips.delete('m'); return; }
+  setTip('m', p.clientX, p.clientY);
+}
+['mousemove','touchmove','touchstart'].forEach(ev=>addEventListener(ev,pointerHandler,{passive:true}));
+['mouseup','touchend'].forEach(ev=>addEventListener(ev,pointerHandler));
+
+// ====== MediaPipe Hands ======
+let hands = null, camReady = false, sending = false, vidBox = {s:1,ox:0,oy:0};
+async function startCamera(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('เบราว์เซอร์ไม่รองรับกล้อง หรือหน้านี้ไม่ได้เปิดผ่าน https');
+  const stream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
+  video.srcObject = stream; await video.play();
+  hands = new Hands({locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+  hands.setOptions({maxNumHands:2, modelComplexity:0, minDetectionConfidence:0.6, minTrackingConfidence:0.5});
+  hands.onResults(onHands);
+  camReady = true;
+}
+function onHands(res){
+  const seenIds = new Set();
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(W/vw, H/vh);
+  vidBox = {s, ox:(W-vw*s)/2, oy:(H-vh*s)/2};
+  (res.multiHandLandmarks||[]).forEach((lm,i)=>{
+    const P = lm.map(p=>({x: W - (p.x*vw*s + vidBox.ox), y: p.y*vh*s + vidBox.oy}));
+    const d = (a,b)=>Math.hypot(P[a].x-P[b].x, P[a].y-P[b].y);
+    // นิ้วที่เหยียดตรง = ปลายนิ้วอยู่ไกลข้อมือกว่าข้อกลางนิ้ว
+    let ext = 0;
+    for(const [tip,pip] of [[8,6],[12,10],[16,14],[20,18]]) if(d(tip,0) > d(pip,0)*1.15) ext++;
+    if(ext >= 4){
+      // โหมดฝ่ามือ: ใช้ศูนย์กลางฝ่ามือ + พื้นที่กว้างตามขนาดมือ
+      const cx=(P[0].x+P[5].x+P[9].x+P[13].x+P[17].x)/5, cy=(P[0].y+P[5].y+P[9].y+P[13].y+P[17].y)/5;
+      const rad = Math.max(H*0.05, Math.min(H*0.13, d(0,9)*0.75));
+      setTip('h'+i, cx, cy, rad);
+    } else {
+      setTip('h'+i, P[8].x, P[8].y, 0); // โหมดนิ้วชี้
+    }
+    seenIds.add('h'+i);
+  });
+  for(const id of [...tips.keys()]) if(id.startsWith('h') && !seenIds.has(id)) tips.delete(id);
+}
+async function pumpCamera(){
+  if(camReady && !sending && video.readyState>=2){
+    sending = true;
+    try{ await hands.send({image:video}); }catch(e){}
+    sending = false;
+  }
+}
+
+// ====== วัตถุ ======
+function spawn(kind){
+  const r = kind==='hard' ? H*0.14 : kind==='bomb' ? H*0.075 : H*0.075; // ผลไม้ธรรมดาและระเบิดขนาดเท่ากัน, มะพร้าวใหญ่กว่าชัดเจน
+  const x = W*(0.12 + Math.random()*0.76);
+  const g = H*1.5;
+  const apex = H*(kind==='hard' ? 0.75+Math.random()*0.15 : 0.55+Math.random()*0.3);
+  const vy = -Math.sqrt(2*g*apex) * (kind==='hard' ? 1.08 : 1);
+  const vx = (W/2 - x)*(0.25+Math.random()*0.35)*(Math.random()<.5?1:.4) + (Math.random()-.5)*W*0.1;
+  objs.push({kind, emoji: kind==='bomb'?'💣':kind==='hard'?'':FRUITS[Math.random()*FRUITS.length|0],
+    x, y:H+r, vx: vx*(kind==='hard'?1.5:1), vy, g, r, rot:Math.random()*6, vr:(Math.random()-.5)*6, hp: kind==='hard'?HARD_HP:1, hit:0});
+}
+function maybeSpawn(dt){
+  spawnT -= dt; sinceHard += dt;
+  if(spawnT>0) return;
+  const prog = 1 - timeLeft/GAME_SECONDS;
+  spawnT = 0.55 + Math.random()*0.7 - prog*0.2;
+  const n = 1 + (Math.random()<0.45) + (Math.random()<0.2+prog*0.2);
+  for(let i=0;i<n;i++){
+    const bombP = 0.18 + prog*0.12;
+    if(sinceHard>14 && Math.random()<0.4){ spawn('hard'); sinceHard = 0; }   // นานๆ ที ปรากฏ
+    else spawn(Math.random()<bombP ? 'bomb' : 'fruit');
+  }
+}
+
+// ====== ตัดวัตถุ ======
+function segHitsCircle(ax,ay,bx,by,cx,cy,r){
+  const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
+  let t = l2 ? ((cx-ax)*dx+(cy-ay)*dy)/l2 : 0; t = Math.max(0,Math.min(1,t));
+  const px=ax+t*dx, py=ay+t*dy;
+  return (cx-px)**2+(cy-py)**2 <= r*r;
+}
+function checkSlices(){
+  for(const t of tips.values()){
+    const speed = Math.hypot(t.x-t.px, t.y-t.py);
+    if(speed < H*0.012) continue; // ต้องปาดเร็วพอ
+    for(const o of objs){
+      if(o.dead) continue;
+      if(segHitsCircle(t.px,t.py,t.x,t.y,o.x,o.y,o.r*1.1 + t.rad)) slice(o, Math.atan2(t.y-t.py,t.x-t.px));
+    }
+  }
+}
+function burst(x,y,color,n,sp){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*6.28, v=sp*(0.3+Math.random());
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*0.2,life:1,c:color,s:3+Math.random()*5});
+  }
+}
+function pop(x,y,text,color){ pops.push({x,y,text,color,life:1}); }
+function slice(o, ang){
+  if(o.kind==='bomb'){
+    o.dead = true; score += PTS_BOMB; nBomb++; flash = 1; shake = 1;
+    burst(o.x,o.y,'#ffb703',40,H*0.9); burst(o.x,o.y,'#555',20,H*0.5);
+    pop(o.x,o.y,PTS_BOMB,'#ff4d4d');
+  } else if(o.kind==='hard'){
+    o.hp--; o.hit = 1;
+    burst(o.x,o.y,'#8b5a2b',10,H*0.5);
+    if(o.hp<=0){
+      o.dead = true; score += PTS_HARD; nHard++;
+      burst(o.x,o.y,'#fffdf2',40,H*0.8); burst(o.x,o.y,'#8b5a2b',20,H*0.6);
+      pop(o.x,o.y,'+'+PTS_HARD,'#ffd24a');
+      halves.push(half(o,ang,-1),half(o,ang,1));
+    } else { pop(o.x,o.y-o.r,'ยังไม่แตก!','#ffffff'); o.vy -= H*0.12; }
+  } else {
+    o.dead = true; score += PTS_FRUIT; nFruit++;
+    burst(o.x,o.y,JUICE[o.emoji]||'#f55',22,H*0.7);
+    pop(o.x,o.y,'+'+PTS_FRUIT,'#fff');
+    halves.push(half(o,ang,-1),half(o,ang,1));
+  }
+  $('score').textContent = score;
+}
+function half(o,ang,side){
+  const nx=-Math.sin(ang)*side, ny=Math.cos(ang)*side;
+  return {kind:o.kind,emoji:o.emoji,x:o.x,y:o.y,r:o.r,rot:o.rot,vr:o.vr+side*2,ang,side,
+    vx:o.vx*0.6+nx*H*0.35,vy:o.vy*0.6+ny*H*0.35,g:o.g,life:1};
+}
+
+// ====== วาด ======
+function drawHard(o){
+  const {r}=o;
+  ctx.save(); ctx.translate(o.x,o.y); ctx.rotate(o.rot*0.3);
+  if(o.hit>0) ctx.translate((Math.random()-.5)*10*o.hit,(Math.random()-.5)*10*o.hit);
+  const dmg = 1 - o.hp/HARD_HP;
+  // เปลือกมะพร้าว
+  const g=ctx.createRadialGradient(-r*0.3,-r*0.35,r*0.1,0,0,r);
+  g.addColorStop(0,'#a8733e'); g.addColorStop(1,'#4a2c12');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r,0,6.283); ctx.fill();
+  ctx.strokeStyle='#2e1a0a'; ctx.lineWidth=4; ctx.stroke();
+  // เส้นใยมะพร้าว
+  ctx.save(); ctx.beginPath(); ctx.arc(0,0,r*0.97,0,6.283); ctx.clip();
+  ctx.strokeStyle='rgba(30,15,5,.45)'; ctx.lineWidth=2;
+  for(let i=-8;i<=8;i++){ ctx.beginPath(); ctx.moveTo(i*r*0.13,-r); ctx.quadraticCurveTo(i*r*0.2,0,i*r*0.13,r); ctx.stroke(); }
+  ctx.strokeStyle='rgba(200,150,90,.35)';
+  for(let i=-8;i<=8;i++){ ctx.beginPath(); ctx.moveTo(i*r*0.13+4,-r); ctx.quadraticCurveTo(i*r*0.2+4,0,i*r*0.13+4,r); ctx.stroke(); }
+  ctx.restore();
+  // ตามะพร้าว 3 จุด
+  ctx.fillStyle='#1d1008';
+  for(const [ex,ey] of [[-0.22,-0.38],[0.22,-0.38],[0,-0.1]]){ ctx.beginPath(); ctx.arc(ex*r,ey*r,r*0.1,0,6.283); ctx.fill(); }
+  // รอยแตกตามความเสียหาย
+  ctx.strokeStyle='#f4f0e0'; ctx.lineWidth=3;
+  for(let k=0;k<Math.floor(dmg*8);k++){
+    ctx.beginPath(); ctx.moveTo(-r*0.6+k*r*0.17,-r*0.6); ctx.lineTo(-r*0.5+k*r*0.15,0); ctx.lineTo(-r*0.6+k*r*0.18,r*0.6); ctx.stroke();
+  }
+  ctx.restore();
+  // แถบความเหลือ
+  ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(o.x-r*0.6,o.y+r*1.2,r*1.2,10);
+  ctx.fillStyle='#fff'; ctx.fillRect(o.x-r*0.6,o.y+r*1.2,r*1.2*o.hp/HARD_HP,10);
+}
+function drawEmoji(o, clipSide){
+  ctx.save(); ctx.translate(o.x,o.y);
+  if(clipSide){
+    ctx.rotate(o.ang);
+    ctx.beginPath();
+    ctx.rect(-o.r*2, clipSide<0?-o.r*2:0, o.r*4, o.r*2); ctx.clip();
+    ctx.rotate(-o.ang);
+  }
+  // แสงรอบผลไม้ให้สีเด่นชัด
+  if(!clipSide){ const gl=ctx.createRadialGradient(0,0,o.r*0.2,0,0,o.r*1.35); const gc=o.kind==='bomb'?'255,80,60':'255,255,255'; gl.addColorStop(0,`rgba(${gc},.35)`); gl.addColorStop(1,`rgba(${gc},0)`); ctx.fillStyle=gl; ctx.beginPath(); ctx.arc(0,0,o.r*1.35,0,6.283); ctx.fill(); }
+  ctx.rotate(o.rot);
+  ctx.filter='saturate(1.5) contrast(1.15)';
+  ctx.shadowColor='rgba(0,0,0,.8)'; ctx.shadowBlur=16; ctx.shadowOffsetY=5;
+  ctx.font = `${o.r*2}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(o.emoji,0,0);
+  ctx.restore();
+}
+function drawTrail(now){
+  for(const t of tips.values()){
+    t.trail = t.trail.filter(p=>now-p.t<220);
+    if(t.trail.length<2) continue;
+    for(let i=1;i<t.trail.length;i++){
+      const a=t.trail[i-1], b=t.trail[i], k=i/t.trail.length;
+      ctx.strokeStyle=`rgba(255,255,255,${k})`; ctx.lineWidth=2+k*10+t.rad*k*0.8; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.strokeStyle=`rgba(80,200,255,${k*.6})`; ctx.lineWidth=k*18;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+  }
+  // จุดปลายนิ้ว
+  for(const t of tips.values()){
+    if(t.rad>8){ ctx.fillStyle='rgba(80,200,255,.25)'; ctx.beginPath(); ctx.arc(t.x,t.y,t.rad,0,6.283); ctx.fill(); ctx.strokeStyle='rgba(120,220,255,.9)'; ctx.lineWidth=4; ctx.stroke(); }
+    ctx.fillStyle='#ffd24a'; ctx.beginPath(); ctx.arc(t.x,t.y,9,0,6.283); ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.stroke();
+  }
+}
+
+function render(now){
+  ctx.save();
+  if(shake>0) ctx.translate((Math.random()-.5)*20*shake,(Math.random()-.5)*20*shake);
+  ctx.fillStyle='#14182b'; ctx.fillRect(-30,-30,W+60,H+60);
+  if(camReady && video.videoWidth){
+    ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
+    ctx.globalAlpha=.42;
+    ctx.drawImage(video, vidBox.ox||0, vidBox.oy||0, video.videoWidth*(vidBox.s||1), video.videoHeight*(vidBox.s||1));
+    ctx.restore();
+    // วีดีโอโดน mirror แล้ว: คำนวณ box ใหม่ทุกเฟรมให้ถูกต้อง
+    const s=Math.max(W/video.videoWidth,H/video.videoHeight);
+    vidBox={s,ox:(W-video.videoWidth*s)/2,oy:(H-video.videoHeight*s)/2};
+  }
+  ctx.fillStyle='rgba(10,12,30,.42)'; ctx.fillRect(0,0,W,H);
+  for(const o of objs){ o.kind==='hard'?drawHard(o):drawEmoji(o,0); if(o.kind==='bomb'){ /* fuse spark */
+      ctx.fillStyle='#ffb703'; ctx.beginPath(); ctx.arc(o.x+Math.cos(o.rot-1.2)*o.r*0.9,o.y+Math.sin(o.rot-1.2)*o.r*0.9,3+Math.random()*3,0,6.283); ctx.fill(); } }
+  for(const h of halves){
+    ctx.globalAlpha=Math.max(0,Math.min(1,h.life*4));
+    if(h.kind==='hard'){ ctx.save(); ctx.translate(h.x,h.y); ctx.rotate(h.rot);
+      const a0=h.side>0?0:Math.PI, a1=h.side>0?Math.PI:6.283;
+      ctx.fillStyle='#5a3615'; ctx.beginPath(); ctx.arc(0,0,h.r,a0,a1); ctx.fill();
+      ctx.fillStyle='#fffdf2'; ctx.beginPath(); ctx.arc(0,0,h.r*0.82,a0,a1); ctx.fill(); ctx.restore(); }
+    else drawEmoji(h,h.side);
+    ctx.globalAlpha=1;
+  }
+  for(const p of parts){ ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,6.283); ctx.fill(); }
+  ctx.globalAlpha=1;
+  drawTrail(now);
+  for(const p of pops){
+    ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.color; ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.lineWidth=4;
+    ctx.font=`800 ${H*0.055}px sans-serif`; ctx.textAlign='center';
+    const yy=p.y-(1-p.life)*H*0.1; ctx.strokeText(p.text,p.x,yy); ctx.fillText(p.text,p.x,yy); ctx.globalAlpha=1;
+  }
+  ctx.restore();
+  if(flash>0){ ctx.fillStyle=`rgba(255,40,40,${flash*.45})`; ctx.fillRect(0,0,W,H); }
+}
+
+// ====== อัปเดต ======
+function update(dt){
+  for(const arr of [objs,halves]) for(const o of arr){
+    o.vy += o.g*dt; o.x += o.vx*dt; o.y += o.vy*dt; o.rot += o.vr*dt;
+    if(o.hit>0) o.hit=Math.max(0,o.hit-dt*4);
+    if(o.life!==undefined) o.life -= dt*0.9;
+  }
+  objs = objs.filter(o=>!o.dead && !(o.y>H+o.r*2 && o.vy>0));
+  halves = halves.filter(h=>h.life>0 && h.y<H+200);
+  for(const p of parts){ p.vy+=H*1.2*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt*1.3; }
+  parts = parts.filter(p=>p.life>0);
+  for(const p of pops) p.life-=dt*1.1; pops = pops.filter(p=>p.life>0);
+  flash=Math.max(0,flash-dt*2.2); shake=Math.max(0,shake-dt*2.5);
+  const now=performance.now();
+  for(const [id,t] of tips) if(mouseMode===false && now-t.seen>400) tips.delete(id);
+}
+
+function fmt(s){ s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+function loop(ts){
+  const dt = Math.min(0.05,(ts-lastT)/1000||0); lastT = ts;
+  pumpCamera();
+  if(state==='playing'){
+    timeLeft -= dt;
+    $('time').textContent = fmt(timeLeft);
+    maybeSpawn(dt); update(dt); checkSlices();
+    if(timeLeft<=0) endGame();
+  } else { update(dt); }
+  render(ts);
+  // ล้างจุดเมื่อไม่มีการเคลื่อนไหวในเฟรมนี้ (กันฟันซ้ำ)
+  for(const t of tips.values()){ t.px=t.x; t.py=t.y; }
+  requestAnimationFrame(loop);
+}
+
+// ====== เริ่ม/จบเกม ======
+function resetGame(){
+  objs=[];halves=[];parts=[];pops=[];score=0;nFruit=0;nHard=0;nBomb=0;
+  timeLeft=GAME_SECONDS;spawnT=0.5;sinceHard=0;flash=0;shake=0;
+  $('score').textContent='0'; $('time').textContent=fmt(GAME_SECONDS);
+}
+function beginGame(){
+  resetGame(); state='playing';
+  $('hud').classList.remove('hidden'); $('start').classList.add('hidden'); $('end').classList.add('hidden');
+  $('pname').textContent = playerName;
+  $('status').textContent = mouseMode ? 'โหมดเมาส์/สัมผัส: ลากนิ้วหรือเมาส์เพื่อฟัน' : 'ชูนิ้วชี้หรือฝ่ามือหน้ากล้องแล้วปาดฟัน';
+}
+async function endGame(){
+  state='over'; $('hud').classList.add('hidden'); $('status').textContent='';
+  $('endName').textContent = 'ผู้เล่น: '+playerName;
+  $('finalScore').textContent = score;
+  $('sFruit').textContent=nFruit; $('sHard').textContent=nHard; $('sBomb').textContent=nBomb;
+  $('saveNote').textContent='กำลังบันทึกคะแนน...';
+  $('end').classList.remove('hidden');
+  await saveScore(); loadBoard();
+}
+
+// ====== เชื่อมต่อ Google Apps Script / Google Sheet ======
+async function saveScore(){
+  const rec = {name:playerName, score, fruits:nFruit, hard:nHard, bombs:nBomb, seconds:GAME_SECONDS};
+  if(!APPS_SCRIPT_URL){ $('saveNote').textContent='⚠ ยังไม่ได้ใส่ APPS_SCRIPT_URL (ไม่ได้บันทึกลง Sheet)'; return; }
+  try{
+    await fetch(APPS_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(rec)});
+    $('saveNote').textContent='✅ บันทึกคะแนนลง Google Sheet แล้ว';
+  }catch(e){ $('saveNote').textContent='❌ บันทึกไม่สำเร็จ: '+e.message; }
+}
+async function loadBoard(){
+  let rows=[];
+  if(APPS_SCRIPT_URL){ try{ const r=await fetch(APPS_SCRIPT_URL+'?action=top'); rows=(await r.json()).top||[]; }catch(e){} }
+  $('board').innerHTML = rows.length ? '<tr><th>#</th><th>ชื่อ</th><th>คะแนน</th></tr>'+rows.slice(0,7).map((r,i)=>
+    `<tr><td>${['🥇','🥈','🥉'][i]||(i+1)}</td><td>${String(r.name).replace(/[<>&]/g,'')}</td><td>${r.score}</td></tr>`).join('') : '<tr><td>ยังไม่มีคะแนน</td></tr>';
+}
+
+// ====== ปุ่ม ======
+$('btnStart').onclick = async ()=>{
+  const n = $('name').value.trim();
+  if(!n){ $('name').focus(); $('name').style.borderColor='#ff3d71'; return; }
+  playerName = n;
+  $('btnStart').disabled = true; $('btnStart').textContent='กำลังเปิดกล้อง...';
+  if(!camReady && !mouseMode){
+    try{ await startCamera(); }
+    catch(e){ console.warn(e); mouseMode = true; alert('เปิดกล้องไม่ได้: '+(e.name||'')+' '+(e.message||'')+'\n\nเปลี่ยนเป็นโหมดเมาส์/สัมผัสแทน\n(ต้องเปิดผ่าน https และกดอนุญาตกล้อง; หน้า Apps Script เปิดกล้องไม่ได้)'); }
+  }
+  $('btnStart').disabled=false; $('btnStart').textContent='เริ่มเล่น (เปิดกล้อง)';
+  beginGame();
+};
+$('btnAgain').onclick = ()=>{ $('end').classList.add('hidden'); $('start').classList.remove('hidden'); state='idle'; $('name').value=''; loadBoard(); };
+loadBoard();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
